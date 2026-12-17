@@ -7,6 +7,13 @@ baseurl: "/workshop-2025"
 show_downloads: "false"
 plugins:
   - jekyll-remote-theme
+exclude:
+  - AGENTS.md
+  - docker-compose.yml
+  - Gemfile
+  - Gemfile.lock
+  - Makefile
+  - vendor
 
 defaults:
   - scope:
