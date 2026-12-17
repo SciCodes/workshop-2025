@@ -6,10 +6,10 @@
 #   make serve         serve locally with live reload (Docker, primary path)
 #   make serve-native  serve locally with live reload (native bundler)
 #   make build         production build into _site/
-#   make check         run htmlproofer against the built site (if installed)
+#   make check         build the site and validate internal links
 #   make clean         remove _site/ and Jekyll caches
 #
-# Docker is the primary development path (see Dockerfile + docker-compose.yml).
+# Docker is the primary development path (see docker-compose.yml).
 # Native targets require a working Ruby + Bundler toolchain.
 # =============================================================================
 
@@ -19,13 +19,16 @@ HOST          ?= 0.0.0.0
 PORT          ?= 4000
 BASEURL       ?= /workshop-2025
 DOCKER_COMPOSE := docker compose
-IMAGE         := scicodes-2025-site:latest
 
 # Jekyll / Bundler
 BUNDLE_PATH   ?= vendor/bundle
 JEKYLL_FLAGS  := --livereload --incremental --drafts
 JEKYLL_BUILD  := bundle exec jekyll build
 JEKYLL_SERVE  := bundle exec jekyll serve
+HTMLPROOFER   := bundle exec htmlproofer _site \
+                --assume-extension=.html --ignore-missing-alt \
+                --disable-external --no-enforce-https \
+                --swap-urls '^$(BASEURL)/:/'
 
 # Build outputs to clean
 CLEAN_TARGETS := _site .jekyll-cache .jekyll-metadata .sass-cache
@@ -36,7 +39,7 @@ CLEAN_TARGETS := _site .jekyll-cache .jekyll-metadata .sass-cache
 # --- Phony targets -----------------------------------------------------------
 .PHONY: help install serve serve-native stop logs shell \
         build build-native check check-native clean clean-docker \
-        docker-build docker-up docker-down docker-logs \
+        docker-up docker-down docker-logs \
         update vendor
 
 # --- Self-documenting help ---------------------------------------------------
@@ -66,12 +69,7 @@ update: ## Update Bundler-managed gems
 	bundle update
 
 ##@ Local development (Docker — primary path)
-serve: docker-build docker-up ## Serve with live reload via Docker (primary, served at root)
-	@echo "→ Site served at http://localhost:$(PORT)/"
-	@echo "  (live reload enabled; press Ctrl-C to stop, then 'make stop' to tear down)"
-
-docker-build: ## Build the Docker image
-	$(DOCKER_COMPOSE) build
+serve: docker-up ## Serve with live reload via Docker (primary, served at root)
 
 docker-up: ## Start the site container in the foreground
 	$(DOCKER_COMPOSE) up
@@ -104,24 +102,11 @@ build-native: ## Production build into _site/ using local Ruby/Bundler
 	JEKYLL_ENV=production $(JEKYLL_BUILD) --baseurl "$(BASEURL)"
 
 ##@ Validation
-check: ## Run htmlproofer against _site/ (Docker, internal links only)
-	@test -d _site || $(MAKE) build
-	$(DOCKER_COMPOSE) run --rm --no-deps site \
-		bundle exec htmlproofer _site \
-		--allow-hash-href --assume-extension=.html \
-		--ignore-empty-alt --ignore-missing-alt \
-		--disable-external --no-enforce-https \
-		--swap-urls '^/workshop-2025/:/'
+check: build ## Build the site and validate internal links via Docker
+	$(DOCKER_COMPOSE) run --rm --no-deps site $(HTMLPROOFER)
 
-check-native: ## Run htmlproofer against _site/ (native, internal links only)
-	@test -d _site || $(MAKE) build-native
-	@command -v htmlproofer >/dev/null 2>&1 || { \
-		echo "→ htmlproofer not installed; run: gem install html-proofer"; exit 1; }
-	bundle exec htmlproofer _site \
-		--allow-hash-href --assume-extension=.html \
-		--ignore-empty-alt --ignore-missing-alt \
-		--disable-external --no-enforce-https \
-		--swap-urls '^/workshop-2025/:/'
+check-native: build-native ## Build the site and validate internal links with Bundler
+	$(HTMLPROOFER)
 
 ##@ Maintenance
 clean: ## Remove _site/ and Jekyll caches
